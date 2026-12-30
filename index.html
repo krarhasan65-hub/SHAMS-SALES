@@ -1566,6 +1566,80 @@ document.addEventListener("keydown", (e) => {
 
 newInvoice();
 </script>
-
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+(function(){
+  var KEYS = ["cashSalesClassic_v1","shamsCatalog_v1"];
+  var deviceId = localStorage.getItem("shamsDeviceId");
+  if(!deviceId){ deviceId = Math.random().toString(36).slice(2); localStorage.setItem("shamsDeviceId", deviceId); }
+  firebase.initializeApp({
+    apiKey: "AIzaSyDIEQl_tmkWJ2kENP2U2eu0K6zgghTnLQE",
+    authDomain: "shams-sales.firebaseapp.com",
+    projectId: "shams-sales",
+    storageBucket: "shams-sales.firebasestorage.app",
+    messagingSenderId: "740928830606",
+    appId: "1:740928830606:web:d8dbec9275c61748c3dddf"
+  });
+  var auth = firebase.auth(), db = firebase.firestore();
+  db.enablePersistence().catch(function(){});
+  var docRef = null, timer = null, applying = false;
+  var origSet = Storage.prototype.setItem;
+  function upload(){
+    if(!docRef || applying) return;
+    clearTimeout(timer);
+    timer = setTimeout(function(){
+      var data = { deviceId: deviceId, updatedAt: Date.now() };
+      KEYS.forEach(function(k){ data[k] = localStorage.getItem(k) || "[]"; });
+      docRef.set(data).catch(function(e){ console.log("sync up", e); });
+    }, 800);
+  }
+  Storage.prototype.setItem = function(k, v){
+    origSet.call(this, k, v);
+    if(KEYS.indexOf(k) !== -1) upload();
+  };
+  function showLogin(){
+    if(document.getElementById("shamsLogin")) return;
+    var d = document.createElement("div");
+    d.id = "shamsLogin";
+    d.style.cssText = "position:fixed;inset:0;background:rgba(6,12,26,.92);z-index:9999;display:flex;align-items:center;justify-content:center;font-family:Tahoma";
+    d.innerHTML = '<div style="background:#fff;border-radius:16px;padding:24px;width:320px;text-align:center">'
+      + '<h2 style="margin:0 0 14px">دخول مجمع الشمس</h2>'
+      + '<input id="slEmail" dir="ltr" value="krar@shams.com" style="width:100%;height:42px;margin-bottom:10px;text-align:center">'
+      + '<input id="slPass" type="password" dir="ltr" placeholder="كلمة السر" style="width:100%;height:42px;margin-bottom:12px;text-align:center">'
+      + '<button id="slBtn" style="width:100%;height:44px;background:#eab308;border:0;border-radius:10px;font-weight:900;cursor:pointer">دخول ومزامنة</button>'
+      + '<p id="slErr" style="color:#b91c1c;font-size:13px"></p></div>';
+    document.body.appendChild(d);
+    document.getElementById("slBtn").onclick = function(){
+      auth.signInWithEmailAndPassword(
+        document.getElementById("slEmail").value.trim(),
+        document.getElementById("slPass").value
+      ).catch(function(){ document.getElementById("slErr").textContent = "الإيميل أو كلمة السر غلط"; });
+    };
+  }
+  auth.onAuthStateChanged(function(user){
+    if(!user){ showLogin(); return; }
+    var box = document.getElementById("shamsLogin");
+    if(box) box.remove();
+    docRef = db.collection("users").doc(user.uid).collection("data").doc("main");
+    docRef.onSnapshot(function(snap){
+      if(!snap.exists){ upload(); return; }
+      var remote = snap.data();
+      if(remote.deviceId === deviceId) return;
+      var changed = false;
+      applying = true;
+      KEYS.forEach(function(k){
+        if(remote[k] !== undefined && remote[k] !== localStorage.getItem(k)){
+          origSet.call(localStorage, k, remote[k]);
+          changed = true;
+        }
+      });
+      applying = false;
+      if(changed) location.reload();
+    }, function(e){ console.log("sync down", e); });
+  });
+})();
+</script>
 </body>
 </html>
