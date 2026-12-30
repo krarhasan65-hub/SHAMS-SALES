@@ -1,0 +1,41 @@
+name: Build APK
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Scaffold and restore
+        run: |
+          [ -f lib/main.dart ] && cp lib/main.dart /tmp/main.dart || true
+          [ -f pubspec.yaml ] && cp pubspec.yaml /tmp/pubspec.yaml || true
+          flutter create --org com.shams --project-name shams_sales .
+          [ -f /tmp/main.dart ] && cp /tmp/main.dart lib/main.dart || true
+          [ -f /tmp/pubspec.yaml ] && cp /tmp/pubspec.yaml pubspec.yaml || true
+          mkdir -p assets
+          cp index.html assets/index.html
+          python3 - <<'PY'
+          import pathlib
+          p = pathlib.Path('android/app/src/main/AndroidManifest.xml')
+          s = p.read_text()
+          if 'INTERNET' not in s:
+              s = s.replace('<application', '<uses-permission android:name="android.permission.INTERNET"/>\n    <application', 1)
+          s = s.replace('android:label="shams_sales"', 'android:label="شمس للمبيعات"')
+          p.write_text(s)
+          PY
+      - run: flutter pub get
+      - run: flutter build apk --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shams-sales-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
